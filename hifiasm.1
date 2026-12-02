@@ -175,6 +175,12 @@ This option is used to get accurate homozygous read coverage during
 error correction. Common suffices are required, for example, 100m or 3g.
 
 .TP
+.BI --max-od-ec \ FLOAT
+Maximum overlap divergence for error correction [0.04, or 0.07 with
+.BR --ont ].
+An explicit threshold takes precedence over the ONT preset in either option order.
+
+.TP
 .BI --min-hist-cnt \ INT
 When analyzing the k-mer spectrum, ignore counts below
 .IR INT 

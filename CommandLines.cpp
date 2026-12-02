@@ -105,6 +105,8 @@ void Print_H(hifiasm_opt_t* asm_opt)
     fprintf(stderr, "  Preset options:\n");
     fprintf(stderr, "    --ont        assemble Oxford Nanopore reads\n");
 	fprintf(stderr, "  Overlap/Error correction:\n");
+    fprintf(stderr, "    --max-od-ec FLOAT\n");
+    fprintf(stderr, "                 maximum overlap divergence for error correction [0.04; 0.07 with --ont]\n");
     fprintf(stderr, "    -k INT       k-mer length (must be <64) [%d]\n", asm_opt->k_mer_length);
 	fprintf(stderr, "    -w INT       minimizer window size [%d]\n", asm_opt->mz_win);
 	fprintf(stderr, "    -f INT       number of bits for bloom filter; 0 to disable [%d]\n", asm_opt->bf_shift);
@@ -893,6 +895,7 @@ int64_t inter_gsize(char *argv)
 CommandLineResult CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
 {
     ketopt_t opt = KETOPT_INIT;
+    bool max_od_ec_set = false;
 
     int c;
 
@@ -944,7 +947,10 @@ CommandLineResult CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm
 		else if (c == 302) asm_opt->flag |= HA_F_WRITE_PAF;
 		else if (c == 303) asm_opt->flag |= HA_F_WRITE_EC;
 		else if (c == 304) asm_opt->flag |= HA_F_SKIP_TRIOBIN;
-		else if (c == 305) asm_opt->max_ov_diff_ec = atof(opt.arg);
+        else if (c == 305) {
+            asm_opt->max_ov_diff_ec = atof(opt.arg);
+            max_od_ec_set = true;
+        }
 		else if (c == 306) asm_opt->max_ov_diff_final = atof(opt.arg);
 		else if (c == 307) asm_opt->extract_list = opt.arg;
 		else if (c == 308) asm_opt->extract_iter = atoi(opt.arg);
@@ -1015,7 +1021,9 @@ CommandLineResult CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm
         else if (c == 357) asm_opt->telo_mic_sc = atol(opt.arg);
         else if (c == 358) asm_opt->max_contig_tip = atol(opt.arg);
         else if (c == 359) {
-            asm_opt->is_ont = 1; asm_opt->max_ov_diff_ec = 0.07; asm_opt->is_sc = 1; ///asm_opt->mz_win = 37; asm_opt->k_mer_length = 37;
+            asm_opt->is_ont = 1;
+            asm_opt->is_sc = 1;
+            if (!max_od_ec_set) asm_opt->max_ov_diff_ec = 0.07;
         } /**else if (c == 360) {
             asm_opt->is_sc = 1; 
         }**/ else if (c == 361) {
@@ -1079,5 +1087,10 @@ CommandLineResult CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm
         asm_opt->rl_cut = -1; asm_opt->sc_cut = 1;
     }
 
-    return check_option(asm_opt) ? CLI_RUN : CLI_EXIT_ERROR;
+    if (!check_option(asm_opt)) return CLI_EXIT_ERROR;
+    if (asm_opt->is_ont) {
+        fprintf(stderr, "[M::%s] ONT error-correction overlap divergence (--max-od-ec): %.6g (%s)\n",
+                __func__, asm_opt->max_ov_diff_ec, max_od_ec_set ? "explicit" : "preset");
+    }
+    return CLI_RUN;
 }
