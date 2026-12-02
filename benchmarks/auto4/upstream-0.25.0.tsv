@@ -1,0 +1,9 @@
+file	segments	bases	segments_with_markers	unique_truth_markers	adjacent_pairs_same_chr	homolog_changes	chromosome_changes	chr1_h1_markers	chr1_h2_markers	chr1_h3_markers	chr1_h4_markers	chr2_h1_markers	chr2_h2_markers	chr2_h3_markers	chr2_h4_markers
+hic.hic.hap1.p_ctg.gfa	1	84000	1	531	530	0	0	0	531	0	0	0	0	0	0
+hic.hic.hap2.p_ctg.gfa	2	168000	2	1073	1071	0	0	0	531	0	0	0	542	0	0
+hic.hic.hap3.p_ctg.gfa	8	323334	7	2056	2049	0	0	563	0	0	609	0	542	342	0
+hic.hic.hap4.p_ctg.gfa	14	544645	12	3624	3612	0	0	563	0	651	609	528	0	630	643
+hic.hic.p_ctg.gfa	4	184513	2	1302	1300	2	0	0	290	353	0	0	296	0	363
+nohic.bp.hap1.p_ctg.gfa	6	256927	6	1652	1646	1	0	109	531	353	0	0	296	0	363
+nohic.bp.hap2.p_ctg.gfa	3	155468	3	1092	1089	0	0	164	0	298	0	0	0	630	0
+nohic.bp.p_ctg.gfa	4	184513	2	1302	1300	2	0	0	290	353	0	0	296	0	363
