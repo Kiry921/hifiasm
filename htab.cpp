@@ -1155,10 +1155,15 @@ void *ha_ft_gen(const hifiasm_opt_t *asm_opt, All_reads *rs, int *hom_cov, int i
 		ha_ct_hist(h, cnt, asm_opt->thread_num);
 		peak_hom = ha_analyze_count(YAK_N_COUNTS, asm_opt->min_hist_kmer_cnt, asm_opt->hg_size>0?(h->bs/asm_opt->hg_size):(-1), cnt, &peak_het);
 		if (hom_cov) *hom_cov = peak_hom;
-		if (peak_hom > 0) fprintf(stderr, "[M::%s] peak_hom: %d; peak_het: %d\n", __func__, peak_hom, peak_het);
-		///in default, asm_opt->high_factor = 5.0
-		cutoff = (int)(peak_hom * asm_opt->high_factor);
-		if (cutoff > YAK_MAX_COUNT - 1) cutoff = YAK_MAX_COUNT - 1;
+		if (peak_hom > 0) {
+			fprintf(stderr, "[M::%s] peak_hom: %d; peak_het: %d\n", __func__, peak_hom, peak_het);
+			cutoff = (int)(peak_hom * asm_opt->high_factor);
+			if (cutoff > YAK_MAX_COUNT - 1) cutoff = YAK_MAX_COUNT - 1;
+		} else {
+			cutoff = YAK_MAX_COUNT;
+			fprintf(stderr, "[WARNING::%s] No homozygous coverage peak; masking only saturated k-mers (count >= %d)\n",
+					__func__, cutoff);
+		}
 	}
 	ha_ct_shrink(h, cutoff, YAK_MAX_COUNT, asm_opt->thread_num);
 	flt_tab = gen_hh(h, asm_opt->max_kmer_cnt);
@@ -1257,9 +1262,16 @@ ha_pt_t *ha_pt_gen(const hifiasm_opt_t *asm_opt, const void *flt_tab, int read_f
 	if (peak_hom > 0) fprintf(stderr, "[M::%s] peak_hom: %d; peak_het: %d\n", __func__, peak_hom, peak_het);
 	///here ha_ct_shrink is mostly used to remove k-mer appearing only 1 time
 	if (flt_tab == 0) {
-		int cutoff = (int)(peak_hom * asm_opt->high_factor);
-		if (cutoff > YAK_MAX_COUNT - 1) cutoff = YAK_MAX_COUNT - 1;
-		if((extra_flag1 & HAF_SKIP_READ) && (extra_flag2 & HAF_SKIP_READ)) cutoff = YAK_MAX_COUNT - 1;
+		int cutoff = YAK_MAX_COUNT - 1;
+		if (!((extra_flag1 & HAF_SKIP_READ) && (extra_flag2 & HAF_SKIP_READ))) {
+			if (peak_hom > 0) {
+				cutoff = (int)(peak_hom * asm_opt->high_factor);
+				if (cutoff > YAK_MAX_COUNT - 1) cutoff = YAK_MAX_COUNT - 1;
+			} else {
+				fprintf(stderr, "[WARNING::%s] No homozygous coverage peak; retaining k-mer counts from 2 through %d\n",
+						__func__, cutoff);
+			}
+		}
 		ha_ct_shrink(ct, 2, cutoff, asm_opt->thread_num);
 		for (i = 2, tot_cnt = 0; i <= cutoff; ++i) tot_cnt += cnt[i] * i;
 	} else {
