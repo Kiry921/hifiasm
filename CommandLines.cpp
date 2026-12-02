@@ -16,6 +16,7 @@ KSEQ_INIT(gzFile, gzread)
 hifiasm_opt_t asm_opt;
 
 static ko_longopt_t long_options[] = {
+    { "help",          ko_no_argument, 'h' },
 	{ "version",       ko_no_argument, 300 },
 	{ "dbg-gfa",       ko_no_argument, 301 },
 	{ "write-paf",     ko_no_argument, 302 },
@@ -99,7 +100,7 @@ void Print_H(hifiasm_opt_t* asm_opt)
 	fprintf(stderr, "  Input/Output:\n");
     fprintf(stderr, "    -o STR       prefix of output files [%s]\n", asm_opt->output_file_name);
     fprintf(stderr, "    -t INT       number of threads [%d]\n", asm_opt->thread_num);
-    fprintf(stderr, "    -h           show help information\n");
+    fprintf(stderr, "    -h, --help   show help information\n");
     fprintf(stderr, "    --version    show version number\n");
     fprintf(stderr, "  Preset options:\n");
     fprintf(stderr, "    --ont        assemble Oxford Nanopore reads\n");
@@ -755,11 +756,8 @@ int check_option(hifiasm_opt_t* asm_opt)
     return 1;
 }
 
-void get_queries(int argc, char *argv[], ketopt_t* opt, hifiasm_opt_t* asm_opt)
+static bool get_queries(int argc, char *argv[], const ketopt_t* opt, hifiasm_opt_t* asm_opt)
 {
-    if(opt->ind == argc) {
-        return;
-    }
 
     asm_opt->num_reads = argc - opt->ind;
     asm_opt->read_file_names = (char**)malloc(sizeof(char*)*asm_opt->num_reads);
@@ -772,14 +770,15 @@ void get_queries(int argc, char *argv[], ketopt_t* opt, hifiasm_opt_t* asm_opt)
         if (dfp == 0) {
             fprintf(stderr, "[ERROR] Cannot find the input read file: %s\n", 
                     asm_opt->read_file_names[i]);
-		    exit(0);
+            return false;
         } else if(asm_opt->is_sc){
             ks = kseq_init(dfp);
             while (((ret = kseq_read(ks)) >= 0)) {
                 if((ks->qual.l == 0) || (ks->qual.s == NULL)) {
                     fprintf(stderr, "[ERROR] %s is in fasta format rather than fastq format\n", asm_opt->read_file_names[i]);
-                    asm_opt->is_sc = 0;
-                    exit(0);
+                    kseq_destroy(ks);
+                    gzclose(dfp);
+                    return false;
                 }
                 break;
             }
@@ -787,6 +786,7 @@ void get_queries(int argc, char *argv[], ketopt_t* opt, hifiasm_opt_t* asm_opt)
         }
         gzclose(dfp);
     }
+    return true;
 }
 
 void get_hic_enzymes(char *argv, enzyme** x, int check_name)
@@ -862,7 +862,7 @@ int64_t inter_gsize(char *argv)
     return s;
 }
 
-int CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
+CommandLineResult CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
 {
     ketopt_t opt = KETOPT_INIT;
 
@@ -872,12 +872,12 @@ int CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
         if (c == 'h')
         {
             Print_H(asm_opt);
-            return 0;
-        } 
+            return CLI_EXIT_OK;
+        }
         else if (c == 'v' || c == 300)
         {
 			puts(HA_VERSION);
-            return 0;
+            return CLI_EXIT_OK;
         }
 		else if (c == 'f') asm_opt->bf_shift = atoi(opt.arg);
         else if (c == 't') asm_opt->thread_num = atoi(opt.arg); 
@@ -1008,16 +1008,19 @@ int CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
         }
         else if (c == 's') asm_opt->purge_simi_rate_l2 = asm_opt->purge_simi_rate_l3 = atof(opt.arg);
         else if (c == 'O') asm_opt->purge_overlap_len = atoll(opt.arg);
-        else if (c == ':') 
+        else if (c == ':')
         {
-			fprintf(stderr, "[ERROR] missing option argument in \"%s\"\n", argv[opt.i - 1]);
-			return 1;
-		} 
-        else if (c == '?') 
+            fprintf(stderr, "[ERROR] missing option argument in \"%s\"\n", argv[opt.ind - 1]);
+            return CLI_EXIT_ERROR;
+        }
+        else if (c == '?')
         {
-			fprintf(stderr, "[ERROR] unknown option in \"%s\"\n", argv[opt.i - 1]);
-			return 1;
-		}
+            if (opt.opt)
+                fprintf(stderr, "[ERROR] unknown option -%c\n", opt.opt);
+            else
+                fprintf(stderr, "[ERROR] unknown or ambiguous option \"%s\"\n", argv[opt.ind - 1]);
+            return CLI_EXIT_ERROR;
+        }
     }
     
     if(asm_opt->purge_level_primary > 2) asm_opt->purge_simi_thres = asm_opt->purge_simi_rate_l3;
@@ -1025,11 +1028,15 @@ int CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
     
     if (argc == opt.ind)
     {
-        Print_H(asm_opt);
-        return 0;
+        if (argc == 1) {
+            Print_H(asm_opt);
+            return CLI_EXIT_OK;
+        }
+        fprintf(stderr, "[ERROR] missing input: please specify a read file\n");
+        return CLI_EXIT_ERROR;
     }
 
-    get_queries(argc, argv, &opt, asm_opt);
+    if (!get_queries(argc, argv, &opt, asm_opt)) return CLI_EXIT_ERROR;
 
     c = ((asm_opt->ar)?(asm_opt->ul_pst_join):(asm_opt->hifi_pst_join));
     if(c) {
@@ -1044,5 +1051,5 @@ int CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt)
         asm_opt->rl_cut = -1; asm_opt->sc_cut = 1;
     }
 
-    return check_option(asm_opt);
+    return check_option(asm_opt) ? CLI_RUN : CLI_EXIT_ERROR;
 }

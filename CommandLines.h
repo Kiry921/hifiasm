@@ -179,7 +179,13 @@ void destory_opt(hifiasm_opt_t* asm_opt);
 void ha_opt_reset_to_round(hifiasm_opt_t* asm_opt, int round);
 void ha_opt_update_cov(hifiasm_opt_t *opt, int hom_cov);
 void ha_opt_update_cov_min(hifiasm_opt_t *opt, int hom_cov, int min_chain);
-int CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt);
+enum CommandLineResult {
+    CLI_RUN,
+    CLI_EXIT_OK,
+    CLI_EXIT_ERROR
+};
+
+CommandLineResult CommandLine_process(int argc, char *argv[], hifiasm_opt_t* asm_opt);
 double Get_T(void);
 
 static inline int ha_opt_triobin(const hifiasm_opt_t *opt)

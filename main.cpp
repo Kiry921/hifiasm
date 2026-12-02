@@ -11,7 +11,11 @@ int main(int argc, char *argv[])
 	int i, ret;
 	yak_reset_realtime();
     init_opt(&asm_opt);
-    if (!CommandLine_process(argc, argv, &asm_opt)) return 0;
+    CommandLineResult cli_result = CommandLine_process(argc, argv, &asm_opt);
+    if (cli_result != CLI_RUN) {
+        destory_opt(&asm_opt);
+        return cli_result == CLI_EXIT_OK ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
 	
 	// bit_extz_t exz, exz64; init_bit_extz_t(&exz, 2); init_bit_extz_t(&exz64, 2);
 	
