@@ -114,3 +114,34 @@ errors between markers.
 The test in `benchmarks/auto4/test_ont_graph_guard.py` covers forward and
 reverse reads, duplicate IDs, an unsupported join, and exact preservation of
 the baseline graph. See the [tip-pruning benchmark](../benchmarks/auto4/ONT_GRAPH_GUARD.md).
+
+## Recover local ONT alleles from collapsed unitigs
+
+`auto4_recover.py` is a separate experimental entry point for selected
+sequence-bearing unitigs. It needs minimap2 and the original ONT reads, with
+one ID per molecule. Use the same library used to build the graph.
+
+```bash
+python3 experimental/auto4_recover.py --gfa sample.bp.r_utg.gfa \
+  --reads reads.ont.fastq.gz --segment utg000001l --segment utg000002l \
+  --output-dir auto4-local
+```
+
+The unitig supplies the alignment coordinates. Recovery uses the SNP profiles
+of independently mapped original reads. A retained window has four
+distinguishable groups with read support, SNP differences in each half, and
+enough evidence to call a separate consensus per group. Windows with three
+visible copies are skipped. The same individual alignment must cover two
+adjacent windows and their flanks to vote for their connection. The four
+pairs need a consistent assignment under the same permutation scoring as
+`auto4.py`. A skipped window or failed assignment ends the current phase set.
+
+`phased.gfa` contains the resulting local sequences and paths. `windows.tsv`
+gives the input unitig coordinates and the decision for each window.
+`alleles.tsv`, `reads.tsv`, `links.tsv` and `bridges.tsv` record consensus
+provenance and the original read IDs voting for each accepted join.
+
+Each selected unitig is analyzed independently. Results can overlap, their
+phase labels are local, and the script remaps the library for each unitig.
+The [synthetic benchmark](../benchmarks/auto4/ONT_RECOVERY.md) measures these
+effects and checks the accepted links against known truth.
