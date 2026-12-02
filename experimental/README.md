@@ -64,8 +64,8 @@ raw reads, corrected reads, raw unitigs and processed unitigs.
 
 The next ONT regression cases should cover a low-complexity false join carried
 by one molecule, a real repeat spanned by independent molecules, and valid UL
-input with and without `--dual-scaf`. Basecaller and depth comparisons need
-matched original read IDs and separate output prefixes to avoid reusing old
+input with and without `--dual-scaf`. Depth comparisons under a fixed SUP model
+need matched original read IDs and separate output prefixes to avoid reusing old
 correction and overlap caches. The current arithmetic Phred mean in `--sc-cut`
 and the error-probability mean used by Dorado should be reported separately.
 See [#742](https://github.com/chhylp123/hifiasm/issues/742),
@@ -81,3 +81,36 @@ haplotig outputs use the purge-dependent path. See
 
 See the [ONT pilot](../benchmarks/auto4/ONT.md) for controlled results on an
 assembler-produced graph and ten targeted phase cases.
+
+## Retain ONT alternatives after tip pruning
+
+`ont_graph_guard.py` compares the usual cleaned unitig graph with a second
+graph from the same corrected reads and overlaps. Use `-n2` for the second
+graph when the baseline uses the default `-n3`. Supply the original ONT
+FASTQ, with one ID per original molecule.
+
+```bash
+python3 experimental/ont_graph_guard.py \
+  --baseline-gfa standard.bp.r_utg.gfa \
+  --candidate-gfa tips-2.bp.r_utg.gfa \
+  --reads reads.ont.fastq.gz \
+  --output-dir graph-guard
+```
+
+The guard indexes sampled 21-mers unique in the candidate graph and absent
+from the standard graph. Each accepted window needs three independent reads
+with at least three nonoverlapping anchors in compatible order, strand and
+spacing. For each read the anchors span at least 60% of the window. Adjacent
+windows merge only if at least three of the same original reads continue
+across the boundary. The emitted fragment is trimmed to the common span.
+
+`guarded.r_utg.gfa` includes the standard graph and the accepted fragments.
+`rescued.gfa` contains those fragments alone. They are emitted as separate
+segments, with no new links or haplotype labels. `rescued.tsv` records candidate
+coordinates and supporting read IDs. Anchor agreement supports the interval
+and its local continuity. The candidate sequence can still have consensus
+errors between markers.
+
+The test in `benchmarks/auto4/test_ont_graph_guard.py` covers forward and
+reverse reads, duplicate IDs, an unsupported join, and exact preservation of
+the baseline graph. See the [tip-pruning benchmark](../benchmarks/auto4/ONT_GRAPH_GUARD.md).
