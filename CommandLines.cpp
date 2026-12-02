@@ -190,6 +190,7 @@ void Print_H(hifiasm_opt_t* asm_opt)
 
     fprintf(stderr, "  Ultra-Long-integration:\n");
     fprintf(stderr, "    --ul FILEs   file names of Ultra-Long reads [r1.fq,r2.fq,...]\n");
+    fprintf(stderr, "                 at least one read must meet the %d bp minimum and --ul-cut\n", asm_opt->ul_mer_length);
     ///pending for integration
     /**
     fprintf(stderr, "    --ul-m       INT\n");
@@ -454,32 +455,58 @@ static int check_hic_reads(enzyme* f, const char* opt)
     return 1;
 }
 
-static int check_fq_files(enzyme* f, const char* opt, int32_t is_fq)
+static int check_ul_files(const hifiasm_opt_t *opt)
 {
-    int32_t i, ret; gzFile dfp; kseq_t *ks = NULL;
-    for (i = 0; i < f->n; i++) {
-        if(!(f->a[i])) {
-            fprintf(stderr, "[ERROR] input file does not exist (%s)\n", opt);
+    const enzyme *files = opt->ar;
+    const uint32_t kmer_length = opt->ul_mer_length;
+    const uint32_t min_length = opt->ul_min_base > kmer_length ? opt->ul_min_base : kmer_length;
+    bool has_eligible_read = false;
+
+    for (int i = 0; i < files->n; ++i) {
+        const char *path = files->a[i];
+        if (path == NULL) {
+            fprintf(stderr, "[ERROR] empty input file name (--ul)\n");
+            return 0;
+        }
+        gzFile stream = gzopen(path, "r");
+        if (stream == NULL) {
+            fprintf(stderr, "[ERROR] Cannot find the input file: %s (--ul)\n", path);
             return 0;
         }
 
-        dfp = gzopen(f->a[i], "r");
-        if (dfp == 0) {
-            fprintf(stderr, "[ERROR] Cannot find the input file: %s (%s)\n", f->a[i], opt);
-            return 0;
-        } else if(is_fq){
-            ks = kseq_init(dfp);
-            while (((ret = kseq_read(ks)) >= 0)) {
-                if((ks->qual.l == 0) || (ks->qual.s == NULL)) {
-                    fprintf(stderr, "[ERROR] %s is in fasta format rather than fastq format (%s)\n", f->a[i], opt);
-                    fprintf(stderr, "[ERROR] set --ul-m 0 for fasta files\n");
-                    return 0;
-                }
+        kseq_t *seq = kseq_init(stream);
+        int result;
+        bool missing_quality = false;
+        while ((result = kseq_read(seq)) >= 0) {
+            if (opt->ul_mod == 1 && seq->qual.l == 0) {
+                missing_quality = true;
                 break;
             }
-            kseq_destroy(ks); ks = NULL;
+            if (seq->seq.l >= min_length) {
+                has_eligible_read = true;
+                break;
+            }
         }
-        gzclose(dfp);
+        kseq_destroy(seq);
+        int stream_status;
+        gzerror(stream, &stream_status);
+        const int close_status = gzclose(stream);
+
+        if (result < -1 || stream_status != Z_OK || close_status != Z_OK) {
+            fprintf(stderr, "[ERROR] Cannot read FASTA/FASTQ records from %s (--ul)\n", path);
+            return 0;
+        }
+        if (missing_quality) {
+            fprintf(stderr, "[ERROR] %s is in fasta format rather than fastq format (--ul)\n", path);
+            fprintf(stderr, "[ERROR] set --ul-m 0 for fasta files\n");
+            return 0;
+        }
+    }
+
+    if (!has_eligible_read) {
+        fprintf(stderr, "[ERROR] no UL reads have length >= %u bp (--ul; --ul-cut=%u)\n",
+                min_length, opt->ul_min_base);
+        return 0;
     }
     return 1;
 }
@@ -683,7 +710,6 @@ int check_option(hifiasm_opt_t* asm_opt)
         return 0;
     }
 
-    if(asm_opt->ar != NULL && check_fq_files(asm_opt->ar, "--ul", asm_opt->ul_mod) == 0) return 0;
     if(asm_opt->ar != NULL && asm_opt->ar->n == 0)
     {
         fprintf(stderr, "[ERROR] wrong UL reads (--ul)\n");
@@ -736,6 +762,8 @@ int check_option(hifiasm_opt_t* asm_opt)
         fprintf(stderr, "[ERROR] must be 0 or 1 (--ul-m)\n");
         return 0;
     }
+
+    if (asm_opt->ar && !check_ul_files(asm_opt)) return 0;
 
     if(asm_opt->telo_motif) {
         uint64_t k, tlen = strlen((asm_opt->telo_motif)); char c;
